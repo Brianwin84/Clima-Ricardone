@@ -86,7 +86,7 @@ b,.num{font-family:"Barlow Semi Condensed",Barlow,"Segoe UI",sans-serif;font-wei
 .graf{touch-action:pan-y;flex:1;min-height:0;position:relative;margin-top:.4em}
 .graf svg{position:absolute;inset:0;width:100%;height:100%}
 .graf svg text{fill:var(--ti2);font-size:calc(var(--t)*.85)}
-.tip{position:absolute;top:0;pointer-events:none;background:#13293a;color:#fff;border-radius:4px;padding:.25em .6em;white-space:nowrap}
+.tip{position:absolute;top:0;pointer-events:none;background:#13293a;color:#fff;border-radius:4px;padding:.25em .6em;white-space:pre-wrap;max-width:100%;width:max-content}
 .vacio{position:absolute;inset:0;display:grid;place-items:center;color:var(--ti2)}
 .viejo #arriba{opacity:.55}
 dialog{margin:auto;max-height:94vh;overflow:auto;background:var(--papel);color:var(--ti);border:0;border-radius:8px;padding:26px;width:min(480px,94vw);font-size:16px}
@@ -151,9 +151,9 @@ dialog button{border-color:var(--ti2)}dialog button:hover{background:var(--grill
   <div id="astros"></div>
 </main>
 <div id="abajo">
-  <section><div class="cab"><h2>Temperatura de hoy, °C</h2><div class="ley"><span><i style="background:var(--raf)"></i>Real</span><span><i style="background:var(--con)"></i>Sensación</span></div></div><div class="graf" id="g1"></div></section>
+  <section><div class="cab"><h2>Temperatura de hoy, °C</h2><div class="ley"><span><i style="background:var(--raf)"></i>Real</span><span><i style="background:var(--con)"></i>Sensación</span><span title="Punto de rocío: si toca a la temperatura, puede haber niebla"><i style="background:var(--dir)"></i>Rocío</span></div></div><div class="graf" id="g1"></div></section>
   <section><div class="cab"><h2>Viento de hoy, <span class="uv">km/h</span></h2><div class="ley"><span><i style="background:var(--raf)"></i>Ráfaga</span><span><i style="background:var(--con)"></i>Constante</span><span><svg viewBox="-7 -8 14 17" width=".8em" height=".95em"><path d="M0 8L-5-6 0-3 5-6z" fill="var(--dir)"/></svg>Dirección</span></div></div><div class="graf" id="g2"></div></section>
-  <section><h2>Presión de hoy, hPa</h2><div class="graf" id="g3"></div></section>
+  <section><div class="cab"><h2>Presión y humedad de hoy</h2><div class="ley"><span><i style="background:var(--raf)"></i>Presión, hPa</span><span><i style="background:var(--con)"></i>Humedad, %</span></div></div><div class="graf" id="g3"></div></section>
 </div>
 <aside id="aviso" aria-label="Aviso de tormentas">
   <div aria-live="polite"><h2 id="avT">Sin evaluar</h2><p id="avD"></p><small>Estimación automática con tu estación y el pronóstico de <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. Los avisos oficiales son los del <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">SMN</a>.</small></div>
@@ -274,9 +274,9 @@ function pintar(){
   dibujos(o,m,vp);cielo();astros();
   estado();avisar();
   const serie=fn=>hist.map(h=>[ep(h),fn(h.metric||{},h)]).filter(p=>num(p[0])&&num(p[1])).sort((a,b)=>a[0]-b[0]);
-  graf("g1",[{p:serie(x=>{const v=x.tempAvg>=20?x.heatindexAvg:x.windchillAvg;return num(v)?v:null}),col:"var(--con)",nom:"Sensación "},{p:serie(x=>x.tempAvg),nom:"Real "}],1," °C");
+  graf("g1",[{p:serie(x=>x.dewptAvg),col:"var(--dir)",nom:"Rocío "},{p:serie(x=>{const v=x.tempAvg>=20?x.heatindexAvg:x.windchillAvg;return num(v)?v:null}),col:"var(--con)",nom:"Sensación "},{p:serie(x=>x.tempAvg),nom:"Real "}],1," °C");
   graf("g2",[{p:serie(x=>vv(x.windspeedAvg)),col:"var(--con)",nom:"Constante "},{p:serie(x=>vv(x.windgustHigh)),nom:"Ráfaga "}],0," "+uni,true,rumbos());
-  graf("g3",[{p:serie(x=>num(x.pressureMax)&&num(x.pressureMin)?(x.pressureMax+x.pressureMin)/2:null)}],1," hPa");
+  graf("g3",[{p:serie((x,h)=>h.humidityAvg),col:"var(--con)",nom:"Humedad ",pct:1},{p:serie(x=>num(x.pressureMax)&&num(x.pressureMin)?(x.pressureMax+x.pressureMin)/2:null),nom:"Presión "}],1," hPa");
 }
 // Lluvia acumulada: suma los totales diarios; los meses ya cerrados se guardan para no volver a pedirlos
 const dd=n=>String(n).padStart(2,"0"),clave=d=>d.getFullYear()+"-"+dd(d.getMonth()+1)+"-"+dd(d.getDate());
@@ -484,16 +484,20 @@ function graf(id,ss,dec,suf,cero,dir=[]){
   ss=ss.filter(x=>x.p.length>1);const p=ss.flatMap(x=>x.p).sort((a,b)=>a[0]-b[0]);
   const c=$(id);c.replaceChildren();c.onpointerdown=c.onpointermove=c.onpointerleave=null;
   if(p.length<2){const v=document.createElement("div");v.className="vacio";v.textContent="Todavía no hay datos de hoy";c.append(v);return}
-  const W=c.clientWidth,H=c.clientHeight,fs=Math.min(26,Math.max(12,parseFloat(getComputedStyle(document.body).fontSize)*.85)),L=fs*3.3,R=fs,T=fs*.8,B=fs*(dir.length?3.3:1.8);
-  let lo=Math.min(...p.map(q=>q[1])),hi=Math.max(...p.map(q=>q[1]));if(cero)lo=0;if(hi-lo<2)hi=lo+2;
-  const paso=[1,2,5,10,20,50,100].find(s=>(hi-lo)/s<=4)||200;lo=Math.floor(lo/paso)*paso;hi=Math.ceil(hi/paso)*paso;
+  const W=c.clientWidth,H=c.clientHeight,fs=Math.min(26,Math.max(12,parseFloat(getComputedStyle(document.body).fontSize)*.85)),L=fs*3.3,T=fs*.8,B=fs*(dir.length?3.3:1.8);
+  // Las series en porcentaje usan el eje de la derecha, de 0 a 100, con las mismas cuatro divisiones que el de la izquierda
+  const pct=ss.some(x=>x.pct),iz=ss.filter(x=>!x.pct).flatMap(x=>x.p.map(q=>q[1])),R=pct?fs*3.5:fs;if(!iz.length)iz.push(0);
+  let lo=Math.min(...iz),hi=Math.max(...iz);if(cero)lo=0;if(hi-lo<2)hi=lo+2;
+  const paso=[1,2,5,10,20,50,100].find(s=>pct?Math.floor(lo/s)*s+4*s>=hi:(hi-lo)/s<=4)||200;lo=Math.floor(lo/paso)*paso;
+  if(pct){lo-=Math.floor((lo+4*paso-hi)/paso/2)*paso;hi=lo+4*paso}else hi=Math.ceil(hi/paso)*paso;
   const d0=new Date(p[p.length-1][0]);d0.setHours(0,0,0,0);const t0=Math.min(+d0,p[0][0]),t1=+d0+864e5;
-  const X=t=>L+(t-t0)/(t1-t0)*(W-L-R),Y=v=>H-B-(v-lo)/(hi-lo)*(H-T-B);
+  const X=t=>L+(t-t0)/(t1-t0)*(W-L-R),Y=(v,z)=>H-B-(z&&z.pct?v/100:(v-lo)/(hi-lo))*(H-T-B);
   let s="";for(let v=lo;v<=hi+1e-9;v+=paso)s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--grilla)"/><text x="${L-6}" y="${Y(v)}" text-anchor="end" dominant-baseline="central">${v}</text>`;
+  if(pct)for(let v=0;v<=100;v+=25)s+=`<text x="${W-R+6}" y="${Y(v,{pct})}" dominant-baseline="central">${v} %</text>`;
   for(let h=0;h<=24;h+=6)s+=`<line x1="${X(+d0+h*36e5)}" x2="${X(+d0+h*36e5)}" y1="${T}" y2="${H-B}" style="stroke:var(--grilla)"/><text x="${X(+d0+h*36e5)}" y="${H-3}" text-anchor="${h===24?"end":h?"middle":"start"}">${String(h).padStart(2,"0")} h</text>`;
   // Corta la línea si faltaron datos por más de 30 minutos
-  for(const{p,col="var(--raf)"}of ss){let d="";p.forEach((q,i)=>d+=(i&&q[0]-p[i-1][0]<18e5?"L":"M")+X(q[0]).toFixed(1)+" "+Y(q[1]).toFixed(1));
-    const u=p[p.length-1];s+=`<path d="${d}" fill="none" style="stroke:${col}" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${X(u[0])}" cy="${Y(u[1])}" r="5" style="fill:${col};stroke:var(--papel)" stroke-width="2"/>`}
+  for(const z of ss){const{p,col="var(--raf)"}=z;let d="";p.forEach((q,i)=>d+=(i&&q[0]-p[i-1][0]<18e5?"L":"M")+X(q[0]).toFixed(1)+" "+Y(q[1],z).toFixed(1));
+    const u=p[p.length-1];s+=`<path d="${d}" fill="none" style="stroke:${col}" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${X(u[0])}" cy="${Y(u[1],z)}" r="5" style="fill:${col};stroke:var(--papel)" stroke-width="2"/>`}
   // Límites de la operación en el gráfico de viento, solo si entran en la escala
   if(id==="g2")for(const[l,c]of[[AVISA,"#c98a00"],[PARA,"#d92d20"]])if(vv(l)<=hi)s+=`<line x1="${L}" x2="${W-R}" y1="${Y(vv(l))}" y2="${Y(vv(l))}" stroke="${c}" stroke-width="1.5" stroke-dasharray="5 4"/>`;
   // Una flecha por hora, que apunta hacia donde va el viento, igual que en la rosa
@@ -502,16 +506,16 @@ function graf(id,ss,dec,suf,cero,dir=[]){
   c.innerHTML=`<svg>${s}</svg><div class="tip" hidden></div>`;
   const tip=c.querySelector(".tip"),cur=c.querySelector(".cur");
   c.onpointerdown=c.onpointermove=e=>{const x=e.clientX-c.getBoundingClientRect().left,q=p.reduce((a,b)=>Math.abs(X(b[0])-x)<Math.abs(X(a[0])-x)?b:a),px=X(q[0]);
-    const vs=ss.map(z=>[z.nom||"",z.p.find(w=>w[0]===q[0])]).filter(z=>z[1]).reverse();
-    cur.innerHTML=`<line x1="${px}" x2="${px}" y1="${T}" y2="${H-B}" style="stroke:var(--ti2)"/>`+vs.map(z=>`<circle cx="${px}" cy="${Y(z[1][1])}" r="5" style="fill:var(--ti)"/>`).join("");
-    tip.hidden=false;const rb=dir.find(w=>w[0]===q[0]);tip.textContent=hora(q[0])+"  "+vs.map(z=>z[0]+f(z[1][1],dec)+suf).join(" · ")+(rb?" · "+RUM[Math.round(rb[1]/22.5)%16]:"");tip.style.left=Math.max(0,Math.min(W-tip.offsetWidth,px+(px>W/2?-tip.offsetWidth-10:10)))+"px"};
+    const vs=ss.map(z=>[z.nom||"",z.p.find(w=>w[0]===q[0]),z]).filter(z=>z[1]).reverse();
+    cur.innerHTML=`<line x1="${px}" x2="${px}" y1="${T}" y2="${H-B}" style="stroke:var(--ti2)"/>`+vs.map(z=>`<circle cx="${px}" cy="${Y(z[1][1],z[2])}" r="5" style="fill:var(--ti)"/>`).join("");
+    tip.hidden=false;const rb=dir.find(w=>w[0]===q[0]);tip.textContent=hora(q[0])+"  "+vs.map((z,i)=>z[0]+(z[2].pct?f(z[1][1])+" %":f(z[1][1],dec)+(vs[i+1]&&!vs[i+1][2].pct?"":suf))).join(" · ")+(rb?" · "+RUM[Math.round(rb[1]/22.5)%16]:"");tip.style.left=Math.max(0,Math.min(W-tip.offsetWidth,px+(px>W/2?-tip.offsetWidth-10:10)))+"px"};
   c.onpointerleave=()=>{tip.hidden=true;cur.innerHTML=""};
 }
 function verDemo(){
   gen++;clearTimeout(tAct);clearTimeout(tHist);demo=true;falla="";hist=[];
   const n=Date.now(),d=new Date();d.setHours(0,0,0,0);
   for(let t=+d;t<=n;t+=3e5){const h=(t-d)/36e5,T=25-5.5*Math.cos((h-4)/24*2*Math.PI),g=14+9*Math.sin(h/3)+5*Math.sin(h*7),P=1011+2.5*Math.sin(h/5);
-    hist.push({epoch:t/1000,winddirAvg:h<10?45:135,uvHigh:Math.max(0,Math.round(9*Math.sin((h-6)/13*Math.PI))),metric:{heatindexAvg:T+Math.max(0,(T-22)*.55)+.3,windchillAvg:T,tempAvg:T,tempLow:T-.2,tempHigh:T+.2,windgustHigh:g,windspeedAvg:g*.6,pressureMax:P+.1,pressureMin:P-.1,precipTotal:h<5?0:Math.min(2.4,(h-5)*.9)}})}
+    hist.push({epoch:t/1000,winddirAvg:h<10?45:135,humidityAvg:Math.round(78-(T-15)*2.6),uvHigh:Math.max(0,Math.round(9*Math.sin((h-6)/13*Math.PI))),metric:{heatindexAvg:T+Math.max(0,(T-22)*.55)+.3,windchillAvg:T,dewptAvg:Math.min(T,14+Math.sin(h/4)),tempAvg:T,tempLow:T-.2,tempHigh:T+.2,windgustHigh:g,windspeedAvg:g*.6,pressureMax:P+.1,pressureMin:P-.1,precipTotal:h<5?0:Math.min(2.4,(h-5)*.9)}})}
   const u=(hist[hist.length-1]||{metric:{tempAvg:22,windgustHigh:15,pressureMax:1011}}).metric;
   act={epoch:n/1000,winddir:135,humidity:58,uv:6,solarRadiation:640,metric:{temp:u.tempAvg,heatIndex:u.tempAvg+.8,windChill:u.tempAvg,dewpt:15.4,windSpeed:u.windgustHigh*.6,windGust:u.windgustHigh,pressure:u.pressureMax,precipRate:0,precipTotal:2.4}};
   const h0=Math.floor(n/36e5)*36e5;pron={leido:n,cur:{weather_code:2,cloud_cover:45},h:Array.from({length:36},(_,i)=>{const x=i>=5&&i<=8;return{t:h0+i*36e5,p:x?85:Math.round(20+15*Math.sin(i/4)),mm:x?6:0,c:x?95:2,cape:x?2100:400,g:x?68:22}})};
