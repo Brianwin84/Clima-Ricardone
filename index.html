@@ -113,10 +113,11 @@ dialog button{border-color:var(--ti2)}dialog button:hover{background:var(--grill
 }
 @media(max-height:480px) and (min-width:600px){#arriba,#abajo{grid-template-columns:repeat(2,minmax(0,1fr))}#boxV{padding-block:0}.rv{width:230px}#arriba>:last-child,#abajo>:last-child{grid-column:1/-1}#arriba>:last-child{margin-top:22px}#estado{order:0}}
 @media(prefers-reduced-motion:reduce){#aguja{transition:none}}
+#lista div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;border-bottom:1px solid var(--grilla)}#lista small{display:block;color:var(--ti2)}#dlgE a{color:inherit}.bots{display:flex;gap:10px;margin-top:18px}
 /* App: el aviso va arriba de todo */
 @media(max-width:800px),(max-height:480px){
  body{display:flex;flex-direction:column}header{padding-top:max(14px,env(safe-area-inset-top));padding-bottom:12px}
- #aviso{order:1;row-gap:8px;padding-block:12px}#arriba{order:2;padding-top:16px}#abajo{order:3;flex:1}
+ #bEst{order:6}#aviso{order:1;row-gap:8px;padding-block:12px}#arriba{order:2;padding-top:16px}#abajo{order:3;flex:1}
  #boxV{padding-block:22px}.rv{width:min(100%,280px)}
 }
 </style>
@@ -129,6 +130,7 @@ dialog button{border-color:var(--ti2)}dialog button:hover{background:var(--grill
   <button id="bUni" title="Cambiar unidad de viento">km/h</button>
   <button id="bFull">Pantalla completa</button>
   <button id="bCfg">Configurar</button>
+  <button id="bEst">Estaciones</button>
 </header>
 <main id="arriba">
   <section><div class="cuatro">
@@ -159,6 +161,14 @@ dialog button{border-color:var(--ti2)}dialog button:hover{background:var(--grill
   <div aria-live="polite"><h2 id="avT">Sin evaluar</h2><p id="avD"></p><small>Estimación automática con tu estación y el pronóstico de <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. Los avisos oficiales son los del <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">SMN</a>.</small></div>
   <div id="avG" hidden><small>Probabilidad de lluvia, próximas 36 h</small><div id="barras"></div><div id="ejes"></div></div>
 </aside>
+<dialog id="dlgE"><form id="frmE">
+  <h2>Estaciones</h2><div id="lista"></div>
+  <label for="eId">Agregar otra: código de Weather Underground</label><input id="eId" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Por ejemplo, IROSAR152">
+  <label for="eNom">Nombre a mostrar (opcional)</label><input id="eNom" autocomplete="off" maxlength="24">
+  <p id="eErr" role="alert" style="color:var(--ti);font-weight:600"></p>
+  <p>El código figura en la página de la estación en <a href="https://www.wunderground.com/wundermap" target="_blank" rel="noopener">wunderground.com</a>. También podés pegar el link completo.</p>
+  <div class="bots"><button id="eOk">Agregar</button><button type="button" id="eNo">Cerrar</button></div>
+</form></dialog>
 <dialog id="dlg"><form id="frm">
   <h2>Configurar</h2>
   <label for="iKey">API key de Weather Underground</label><input id="iKey" type="password" required autocomplete="off" spellcheck="false">
@@ -170,10 +180,13 @@ dialog button{border-color:var(--ti2)}dialog button:hover{background:var(--grill
 </form></dialog>
 <script>
 // Los datos salen del proyecto de Google, que hace una sola consulta para todos. Acá no hay ninguna clave
-const DATOS="https://script.google.com/macros/s/AKfycbzNJD9R6P-NHnLNMvxu1loaB3oF8jVh3TaJY2Tk_Ad7A8VVQQyE2dKITqWlvZ6Yfare/exec";
+const G="https://script.google.com/macros/s/",RIC=G+"AKfycbzNJD9R6P-NHnLNMvxu1loaB3oF8jVh3TaJY2Tk_Ad7A8VVQQyE2dKITqWlvZ6Yfare/exec",TPR=G+"AKfycbyYBWlDunCO5hcqL-QrLXONkTYqgOg26egcpJKa5T4eTZylZd7hJn189gautYvf-fPO/exec";
+const FIJAS=[{id:"IRICAR2",nom:"Ricardone"},{id:"IROSAR152",nom:"TPR"}];
+// Las estaciones agregadas se guardan solo en este celular
+const mias=()=>{try{const l=JSON.parse(localStorage.getItem("clima.mias"));return Array.isArray(l)?l.filter(e=>e&&e.id):[]}catch(e){return[]}};
+const bajar=id=>fetch((id==="IROSAR152"?TPR:RIC)+"?datos="+encodeURIComponent(id),{signal:AbortSignal.timeout(40000)}).then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{const j=JSON.parse(t);if(j.act)try{localStorage.setItem("clima.u."+id,t)}catch(e){}return t});
 window.google={script:{get run(){let ok,no;const p={withSuccessHandler:f=>(ok=f,p),withFailureHandler:f=>(no=f,p),
-  estaciones:()=>setTimeout(()=>ok([{id:"IRICAR2",nom:"Ricardone"}])),
-  datos:id=>fetch(DATOS+"?datos="+id,{signal:AbortSignal.timeout(40000)}).then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{const j=JSON.parse(t);if(j.act)try{localStorage.setItem("clima.ultimo",t)}catch(e){}return t}).then(ok,no)};return p}}};
+  estaciones:()=>setTimeout(()=>ok(FIJAS.concat(mias()))),datos:id=>bajar(id).then(ok,no)};return p}}};
 </script>
 <script>
 "use strict";
@@ -182,7 +195,7 @@ const CADA=90e3, CADA_HIST=10*60e3, VIEJO=15*60e3; // ~1100 consultas/día (lím
 const guardar=(k,v)=>{try{localStorage.setItem("clima."+k,v)}catch(e){}};
 const leer=(k,d)=>{try{return localStorage.getItem("clima."+k)||d}catch(e){return d}};
 let ests;try{ests=JSON.parse(leer("ests",""))}catch(e){}
-if(!Array.isArray(ests)||!ests.length)ests=[{id:leer("id","IROSAR152"),nom:leer("nom","TPR")}];
+if(!Array.isArray(ests)||!ests.length)ests=FIJAS.concat(mias());
 const elegir=id=>{const e=ests.find(x=>x.id===id)||ests[0];cfg.id=e.id;cfg.nom=e.nom||e.id;guardar("sel",e.id)};
 let cfg={id:"",key:leer("key",""),nom:""};elegir(leer("sel",""));
 const cache={}; // últimos datos de cada estación, para cambiar sin gastar consultas
@@ -552,9 +565,24 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(pintar,150)
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){reloj();if(Date.now()-((cache[cfg.id]||{}).tA||0)>6e4)traerAct();else pintar()}});
 const color=()=>document.querySelector("meta[name=theme-color]").content=document.documentElement.classList.contains("noche")?"#122c44":"#17608f";setInterval(color,5000);color();
 navigator.serviceWorker?.register("sw.js").catch(()=>{});
+// Lista de estaciones: las fijas y las que agrega cada uno
+function listar(){$("lista").replaceChildren(...ests.map(e=>{const d=document.createElement("div"),n=document.createElement("span"),c=document.createElement("small");n.textContent=e.nom;c.textContent=e.id;n.append(c);d.append(n);
+  if(!FIJAS.some(x=>x.id===e.id)){const b=document.createElement("button");b.type="button";b.textContent="Quitar";b.setAttribute("aria-label","Quitar "+e.nom);b.onclick=()=>{guardar("mias",JSON.stringify(mias().filter(x=>x.id!==e.id)));try{localStorage.removeItem("clima.u."+e.id)}catch(_){}delete cache[e.id];ests=FIJAS.concat(mias());const era=cfg.id===e.id;elegir(cfg.id);listar();era?arrancar():pintar()};d.append(b)}
+  return d}))}
+$("bEst").onclick=()=>{$("eId").value=$("eNom").value=$("eErr").textContent="";listar();$("dlgE").showModal()};
+$("eNo").onclick=()=>$("dlgE").close();
+$("frmE").onsubmit=async ev=>{ev.preventDefault();const err=t=>$("eErr").textContent=t,ir=id=>{elegir(id);$("dlgE").close();arrancar()};
+  const t=$("eId").value.trim().toUpperCase(),id=(/PWS\/([A-Z0-9]+)/.exec(t)||[0,t])[1];
+  if(!/^[A-Z][A-Z0-9]{4,15}$/.test(id))return err("Ese código no es válido. Son letras y números, como IROSAR152.");
+  if(ests.some(e=>e.id===id))return ir(id);
+  if(mias().length>=8)return err("Ya agregaste 8 estaciones. Quitá alguna para sumar otra.");
+  const b=$("eOk");b.disabled=true;b.textContent="Buscando…";err("");
+  try{const j=JSON.parse(await bajar(id));if(!j.act)return err(j.error||"No encontré esa estación.");
+    guardar("mias",JSON.stringify(mias().concat({id,nom:$("eNom").value.trim()||j.nom||id})));ests=FIJAS.concat(mias());ir(id)}
+  catch(e){err("Sin conexión. Probá de nuevo.")}finally{b.disabled=false;b.textContent="Agregar"}};
 if(GAS){
   $("bCfg").hidden=true;cfg.key="google";
-  const inicio=()=>llamar("estaciones").then(l=>{ests=l;elegir(leer("sel",""));try{const u=JSON.parse(leer("ultimo","null"));if(u)cache[cfg.id]={act:u.act,hist:(u.hist||[]).filter(h=>ep(h)>=new Date().setHours(0,0,0,0)),acum:{dias:u.dias||{},desde:u.desde}}}catch(e){}arrancar()}).catch(()=>{falla="No se pudo conectar con Google";estado();setTimeout(inicio,3e4)});
+  const inicio=()=>llamar("estaciones").then(l=>{ests=l;elegir(leer("sel",""));l.forEach(e=>{try{const u=JSON.parse(leer("u."+e.id,"null"));if(u)cache[e.id]={act:u.act,hist:(u.hist||[]).filter(h=>ep(h)>=new Date().setHours(0,0,0,0)),acum:{dias:u.dias||{},desde:u.desde}}}catch(e){}});arrancar()}).catch(()=>{falla="No se pudo conectar con Google";estado();setTimeout(inicio,3e4)});
   inicio();
 }else arrancar();
 </script>
